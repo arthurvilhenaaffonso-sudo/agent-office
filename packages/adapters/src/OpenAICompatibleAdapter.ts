@@ -22,7 +22,12 @@ export class OpenAICompatibleAdapter implements InferenceAdapter {
             }
         })) : undefined;
 
-        const response = await fetch(`${this.baseUrl}/v1/chat/completions`, {
+        const cleanBase = this.baseUrl.replace(/\/+$/, '');
+        const endpoint = /\/(v1|openai|v1beta\/openai)$/.test(cleanBase)
+            ? `${cleanBase}/chat/completions`
+            : `${cleanBase}/v1/chat/completions`;
+
+        const response = await fetch(endpoint, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${this.apiKey}`,
@@ -37,7 +42,8 @@ export class OpenAICompatibleAdapter implements InferenceAdapter {
         });
 
         if (!response.ok) {
-            throw new Error(`OpenAI Error: ${response.statusText}`);
+            const errBody = await response.text().catch(() => '');
+            throw new Error(`OpenAI-Compatible Error (${response.status} ${response.statusText}): ${errBody.slice(0, 200)}`);
         }
 
         const data = await response.json();

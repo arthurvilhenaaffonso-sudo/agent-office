@@ -100,9 +100,19 @@ export function TaskBoard() {
                             color: '#aaa', fontSize: '11px'
                         }}
                     >
-                        <option value="auto">🤖 Auto-assign</option>
-                        <option value="alice">Alice (Engineer)</option>
-                        <option value="bob">Bob (PM)</option>
+                        <option value="auto">🤖 Auto-assign (por disponibilidade)</option>
+                        <optgroup label="🎬 Ala 1 — Vídeos & Monetização">
+                            <option value="scout">🧭 Scout (Nichos & SEO Long-Tail)</option>
+                            <option value="script">✍️ Script (Roteiros & Retenção 10s)</option>
+                            <option value="studio">🎨 Studio (Prompts Vídeo IA & Thumbs)</option>
+                            <option value="shield">🛡️ Shield (Auditor Compliance YT)</option>
+                            <option value="growth">📈 Growth (CTR & TikTok Shop)</option>
+                        </optgroup>
+                        <optgroup label="💼 Ala 2 — Agência & Renda em Dólar">
+                            <option value="hunter">🎯 Hunter (Google Maps & Jobs USD)</option>
+                            <option value="builder">⚡ Builder (Sites 1-Dia & Cloudflare)</option>
+                            <option value="closer">🤝 Closer (Propostas &lt;30m &amp; ATS)</option>
+                        </optgroup>
                     </select>
                     <button type="submit" style={{
                         padding: '6px 14px', borderRadius: 6, border: 'none',
@@ -138,7 +148,7 @@ export function TaskBoard() {
             </div>
 
             <div style={{ marginTop: 8, fontSize: '10px', color: '#555', borderTop: '1px solid #333', paddingTop: 6 }}>
-                🤖 Engine: Ollama Local • 💾 SQLite Persistence
+                ⚡ Modo Econômico (Sob Demanda) • 💾 SQLite + outputs/
             </div>
         </div>
     );

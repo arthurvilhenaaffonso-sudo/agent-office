@@ -1,9 +1,10 @@
 import { Room, Client } from 'colyseus';
 import { OfficeState } from '../schema/OfficeState';
 import { Agent, Office, OfficeConfig, ConversationMessage } from '@agent-office/core';
-import { OllamaAdapter } from '@agent-office/adapters';
 import { ToolExecutor } from '../tools/ToolExecutor';
 import { MemoryStore } from '../memory/MemoryStore';
+import { createLLMRuntimeConfig, LLMRuntimeConfig } from '../config/llm';
+import { SPECIALIST_AGENTS, SpecialistAgentDefinition } from '../config/agents';
 
 interface HighlightEvent {
     type: string;
@@ -30,7 +31,8 @@ export class OfficeRoom extends Room<OfficeState> {
     private demoTickCount = 0;
     private coreAgents: Map<string, Agent> = new Map();
     private thinkingLocks: Map<string, boolean> = new Map();
-    private ollamaAdapter = new OllamaAdapter('http://localhost:11434');
+    private pendingWakeups: Set<string> = new Set();
+    private llmConfig: LLMRuntimeConfig = createLLMRuntimeConfig();
     private hireCount = 0; // Counter for generating unique IDs
     private toolExecutor = new ToolExecutor();
     private memoryStore = new MemoryStore();
@@ -44,24 +46,56 @@ export class OfficeRoom extends Room<OfficeState> {
 
     // Furniture interaction points: named locations agents can walk to
     private furnitureTargets: Record<string, { x: number; y: number; type: string }> = {
-        'alice-desk': { x: 5, y: 18, type: 'desk' },
-        'bob-desk': { x: 5, y: 23, type: 'desk' },
+        // Ala 1 — Estúdio de Vídeos & Monetização
+        'scout-desk': { x: 5, y: 16, type: 'desk' },
+        'script-desk': { x: 5, y: 22, type: 'desk' },
+        'studio-desk': { x: 12, y: 16, type: 'desk' },
+        'shield-desk': { x: 12, y: 22, type: 'desk' },
+        'growth-desk': { x: 19, y: 16, type: 'desk' },
+        // Ala 2 — Agência Digital & Renda em Dólar
+        'hunter-desk': { x: 26, y: 16, type: 'desk' },
+        'builder-desk': { x: 26, y: 22, type: 'desk' },
+        'closer-desk': { x: 32, y: 18, type: 'desk' },
+        // Áreas compartilhadas
         'meeting-table': { x: 10, y: 5, type: 'table' },
-        'coffee-machine': { x: 25, y: 25, type: 'appliance' },
+        'coffee-machine': { x: 25, y: 27, type: 'appliance' },
         'whiteboard': { x: 17, y: 3, type: 'board' },
         'water-cooler': { x: 28, y: 27, type: 'appliance' },
         'bookshelf': { x: 32, y: 12, type: 'furniture' },
         'beanbag': { x: 28, y: 6, type: 'seating' },
         // Extra desks for dynamically hired agents
-        'hire_0-desk': { x: 15, y: 18, type: 'desk' },
-        'hire_1-desk': { x: 15, y: 23, type: 'desk' },
-        'hire_2-desk': { x: 25, y: 18, type: 'desk' },
-        'hire_3-desk': { x: 25, y: 8, type: 'desk' },
-        'hire_4-desk': { x: 32, y: 18, type: 'desk' },
+        'hire_0-desk': { x: 19, y: 22, type: 'desk' },
+        'hire_1-desk': { x: 19, y: 26, type: 'desk' },
+        'hire_2-desk': { x: 25, y: 10, type: 'desk' },
+        'hire_3-desk': { x: 32, y: 8, type: 'desk' },
+        'hire_4-desk': { x: 32, y: 24, type: 'desk' },
     };
 
     static getActiveRoom(): OfficeRoom | null {
         return OfficeRoom.activeRoom;
+    }
+
+    public getRuntimeSummary() {
+        return {
+            provider: this.llmConfig.provider,
+            model: this.llmConfig.model,
+            mode: this.llmConfig.mode,
+            outputsDir: this.toolExecutor.getOutputsDir(),
+            agents: SPECIALIST_AGENTS.map(a => ({
+                id: a.id,
+                name: a.name,
+                role: a.role,
+                wing: a.wing,
+                status: this.state.agents.get(a.id)?.action || 'idle',
+                currentTask: this.coreAgents.get(a.id)?.currentTask || null,
+            })),
+        };
+    }
+
+    private wakeAgent(agentId: string) {
+        if (this.coreAgents.has(agentId)) {
+            this.pendingWakeups.add(agentId);
+        }
     }
 
     async onCreate(options: any) {
@@ -72,7 +106,7 @@ export class OfficeRoom extends Room<OfficeState> {
         await this.memoryStore.initialize();
 
         const config: OfficeConfig = {
-            name: options.name || 'Startup HQ',
+            name: options.name || 'Sala 2D — Agentes Especialistas',
             grid: { width: 40, height: 40, tileSize: 16 },
             rooms: [],
             furniture: [],
@@ -81,51 +115,55 @@ export class OfficeRoom extends Room<OfficeState> {
         };
         this.office = new Office(config);
 
-        // Setup Core Agents with AI capabilities
-        const setupCoreAgent = async (id: string, name: string, role: string, x: number, y: number) => {
-            this.state.createAgent(id, name);
-            const state = this.state.agents.get(id);
-            if (state) { state.x = x; state.y = y; }
+        // Setup all 8 Specialist Agents from @chrisdelazeri playbook
+        const setupSpecialistAgent = async (def: SpecialistAgentDefinition) => {
+            this.state.createAgent(def.id, def.name);
+            const state = this.state.agents.get(def.id);
+            if (state) {
+                state.x = def.spawn.x;
+                state.y = def.spawn.y;
+                state.action = 'idle';
+                state.thought = `Pronto (${def.role})`;
+            }
 
             const coreAgent = new Agent({
-                id, name, role, avatar: 'sprite.png',
+                id: def.id,
+                name: def.name,
+                role: def.role,
+                avatar: 'sprite.png',
                 inference: {
-                    provider: 'ollama',
-                    model: 'llama3.2:latest',
-                    systemPrompt: `You are ${name}, a ${role} in a virtual office. Be social, do your work, and collaborate with colleagues. Keep thoughts SHORT.`,
+                    provider: this.llmConfig.coreProvider,
+                    model: def.modelOverride || this.llmConfig.model,
+                    systemPrompt: def.systemPrompt,
                 },
                 personality: {
-                    traits: { openness: 0.8, conscientiousness: 0.9, extraversion: 0.6, agreeableness: 0.7, neuroticism: 0.1 },
-                    communicationStyle: role === 'Engineer' ? 'technical' : 'casual',
-                    workHours: { start: '09:00', end: '17:00' },
+                    traits: def.traits,
+                    communicationStyle: def.communicationStyle,
+                    workHours: { start: '09:00', end: '18:00' },
                     breakFrequency: 120
                 },
-                capabilities: [
-                    { name: 'code_execute', description: 'Execute JavaScript code' },
-                    { name: 'web_search', description: 'Search the web for information' },
-                    { name: 'write_note', description: 'Write a note or memo' },
-                    { name: 'create_task', description: 'Create a task and assign it to yourself or another agent' },
-                    { name: 'hire_agent', description: 'Hire a new team member (intern, developer, designer). Params: { name: string, role: string }' }
-                ],
+                capabilities: def.capabilities,
                 memory: { shortTermLimit: 50 }
             });
 
-            coreAgent.setInferenceAdapter(this.ollamaAdapter);
+            coreAgent.setInferenceAdapter(this.llmConfig.adapter);
             await coreAgent.initialize();
 
             // Load persistent memories from previous sessions
-            const previousMemories = await this.memoryStore.loadMemories(id, 20);
+            const previousMemories = await this.memoryStore.loadMemories(def.id, 20);
             if (previousMemories.length > 0) {
                 coreAgent.loadMemories(previousMemories);
-                console.log(`[${name}] Loaded ${previousMemories.length} memories from previous sessions`);
+                console.log(`[${def.name}] Loaded ${previousMemories.length} memories from previous sessions`);
             }
 
-            this.coreAgents.set(id, coreAgent);
-            this.thinkingLocks.set(id, false);
+            this.coreAgents.set(def.id, coreAgent);
+            this.thinkingLocks.set(def.id, false);
         };
 
-        await setupCoreAgent('alice', 'Alice', 'Engineer', 10, 10);
-        await setupCoreAgent('bob', 'Bob', 'Product Manager', 20, 15);
+        for (const def of SPECIALIST_AGENTS) {
+            await setupSpecialistAgent(def);
+        }
+
         this.rebuildRelationshipGraph();
         const savedLayout = await this.memoryStore.loadLayout('default');
         this.currentLayout = Array.isArray(savedLayout) ? savedLayout : [];
@@ -137,8 +175,57 @@ export class OfficeRoom extends Room<OfficeState> {
         });
 
         this.onMessage('chat', (client, message) => {
-            console.log(`Chat from ${client.sessionId}: ${message.text}`);
-            this.broadcast('chat', { sender: 'User', text: message.text });
+            const text = String(message?.text || '').trim();
+            if (!text) return;
+            console.log(`Chat from ${client.sessionId}: ${text}`);
+            this.broadcast('chat', { sender: 'Você', text });
+
+            // Route @mentions directly to specialist agents and wake them up
+            const mentionedIds: string[] = [];
+            for (const [id, agent] of this.coreAgents) {
+                const re = new RegExp(`@${agent.config.name}\\b|@${id}\\b`, 'i');
+                if (re.test(text)) {
+                    mentionedIds.push(id);
+                }
+            }
+
+            // Smart fallback routing if no explicit @mention
+            if (mentionedIds.length === 0) {
+                if (/(site|cloudflare|automa[cç]|n8n|c[oó]digo|html)/i.test(text)) {
+                    mentionedIds.push('builder');
+                } else if (/(proposta|upwork|workana|vaga|linkedin|lead|google maps|freela|cliente)/i.test(text)) {
+                    mentionedIds.push('hunter');
+                } else if (/(roteiro|hist[oó]ria|hook|flashback|cena)/i.test(text)) {
+                    mentionedIds.push('script');
+                } else if (/(thumb|prompt|grok|higgsfield|suno|mureka|canva)/i.test(text)) {
+                    mentionedIds.push('studio');
+                } else if (/(compliance|audita|desmonetiz|copyright|kids)/i.test(text)) {
+                    mentionedIds.push('shield');
+                } else if (/(ctr|reten[cç]|tiktok shop|afiliado|ugc)/i.test(text)) {
+                    mentionedIds.push('growth');
+                } else {
+                    mentionedIds.push('scout');
+                }
+            }
+
+            for (const targetId of mentionedIds) {
+                const targetAgent = this.coreAgents.get(targetId);
+                const targetState = this.state.agents.get(targetId);
+                if (targetAgent && targetState) {
+                    targetAgent.receiveMessage({
+                        from: 'Você',
+                        to: targetAgent.config.name,
+                        content: text,
+                        timestamp: this.state.officeTime,
+                    });
+                    if (!targetAgent.currentTask) {
+                        targetAgent.currentTask = text.slice(0, 120);
+                        targetState.currentTask = targetAgent.currentTask;
+                    }
+                    targetState.action = 'work';
+                    this.wakeAgent(targetId);
+                }
+            }
         });
 
         this.onMessage('start-scenario', (client, message) => {
@@ -157,7 +244,6 @@ export class OfficeRoom extends Room<OfficeState> {
             const { title, agentId } = message;
             console.log(`[TaskBoard] Assigning "${title}" to ${agentId || 'auto'}`);
 
-            // Pick agent: explicit or auto-assign to least busy
             const targetId = agentId || this.autoAssignAgent();
             const agent = this.coreAgents.get(targetId);
             const agentState = this.state.agents.get(targetId);
@@ -166,13 +252,13 @@ export class OfficeRoom extends Room<OfficeState> {
                 agent.currentTask = title;
                 agentState.currentTask = title;
                 agentState.action = 'work';
+                this.wakeAgent(targetId);
 
-                // Persist task
                 this.memoryStore.createTask(title, targetId);
 
                 this.broadcast('chat', {
                     sender: 'System',
-                    text: `📋 Task "${title}" assigned to ${agentState.name}`
+                    text: `📋 Tarefa "${title}" atribuída para ${agentState.name} (${agent.config.role})`
                 });
 
                 this.broadcast('task-update', {
@@ -191,7 +277,7 @@ export class OfficeRoom extends Room<OfficeState> {
             await this.memoryStore.saveLayout(layoutName, JSON.stringify(layout));
             this.currentLayout = layout;
             this.broadcast('layout-sync', { name: layoutName, layout: this.currentLayout });
-            this.broadcast('chat', { sender: 'System', text: '✅ Office layout saved!' });
+            this.broadcast('chat', { sender: 'System', text: '✅ Layout do escritório salvo!' });
         });
 
         // Start Simulation Loop
@@ -199,24 +285,27 @@ export class OfficeRoom extends Room<OfficeState> {
     }
 
     private autoAssignAgent(): string {
-        // Pick the agent with no current task, or the first one
         for (const [id, agent] of this.coreAgents) {
             if (!agent.currentTask) return id;
         }
-        return 'alice'; // fallback
+        return SPECIALIST_AGENTS[0].id;
     }
 
     async update(delta: number) {
         if (Math.random() < 0.02) {
-            console.log(`[Server] Agents: ${this.state.agents.size} | Session: ${this.sessionId}`);
+            console.log(`[Server] Agents: ${this.state.agents.size} | Mode: ${this.llmConfig.mode} | Pending: ${this.pendingWakeups.size}`);
         }
 
         this.state.officeTime = new Date().toISOString();
 
-        // ─── AGENT THINK CYCLE ───
+        // ─── AGENT THINK CYCLE (supports economic on_demand mode) ───
         this.coreAgents.forEach((coreAgent, id) => {
-            if (!this.thinkingLocks.get(id)) {
+            const hasPendingWork = this.pendingWakeups.has(id) || coreAgent.getUnreadMessages().length > 0;
+            const shouldThink = this.llmConfig.mode === 'autonomous' || hasPendingWork;
+
+            if (shouldThink && !this.thinkingLocks.get(id)) {
                 this.thinkingLocks.set(id, true);
+                this.pendingWakeups.delete(id);
 
                 const agentState = this.state.agents.get(id);
                 if (!agentState) return;
@@ -263,6 +352,7 @@ export class OfficeRoom extends Room<OfficeState> {
                                 timestamp: this.state.officeTime
                             };
                             targetAgent.receiveMessage(msg);
+                            this.wakeAgent(targetId);
 
                             // Broadcast to UI chat
                             this.broadcast('chat', {
@@ -301,6 +391,8 @@ export class OfficeRoom extends Room<OfficeState> {
                             if (targetAgent && targetState) {
                                 targetAgent.currentTask = title;
                                 targetState.currentTask = title;
+                                targetState.action = 'work';
+                                this.wakeAgent(targetId);
                                 await this.memoryStore.createTask(title, targetId);
 
                                 this.broadcast('chat', {
@@ -339,8 +431,8 @@ export class OfficeRoom extends Room<OfficeState> {
                                 const hireAgent = new Agent({
                                     id: hireId, name: hireName, role: hireRole, avatar: 'sprite.png',
                                     inference: {
-                                        provider: 'ollama',
-                                        model: 'llama3.2:latest',
+                                        provider: this.llmConfig.coreProvider,
+                                        model: this.llmConfig.model,
                                         systemPrompt: `You are ${hireName}, a ${hireRole} who just joined the team at a virtual office. You were hired by ${coreAgent.config.name}. Be enthusiastic, helpful, and eager to learn. Introduce yourself to your colleagues. Keep thoughts SHORT.`,
                                     },
                                     personality: {
@@ -358,7 +450,7 @@ export class OfficeRoom extends Room<OfficeState> {
                                     memory: { shortTermLimit: 50 }
                                 });
 
-                                hireAgent.setInferenceAdapter(this.ollamaAdapter);
+                                hireAgent.setInferenceAdapter(this.llmConfig.adapter);
                                 await hireAgent.initialize();
                                 this.coreAgents.set(hireId, hireAgent);
                                 this.thinkingLocks.set(hireId, false);
@@ -387,7 +479,7 @@ export class OfficeRoom extends Room<OfficeState> {
                             } else if (this.hireCount >= 5) {
                                 this.broadcast('chat', {
                                     sender: '🏢 Office',
-                                    text: `⚠️ ${coreAgent.config.name} tried to hire but the office is full! (Max 7 agents)`
+                                    text: `⚠️ ${coreAgent.config.name} tried to hire but the office is full!`
                                 });
                             }
                         } else {
@@ -398,7 +490,7 @@ export class OfficeRoom extends Room<OfficeState> {
 
                             this.broadcast('chat', {
                                 sender: coreAgent.config.name,
-                                text: `🔧 Used tool [${decision.toolCall.name}]: ${result.success ? result.output.slice(0, 100) : result.error}`
+                                text: `🔧 [${decision.toolCall.name}]: ${result.success ? result.output.slice(0, 180) : result.error}`
                             });
                             this.emitHighlight(
                                 'tool',
@@ -416,17 +508,23 @@ export class OfficeRoom extends Room<OfficeState> {
                         }
                     }
 
+                    // Always clear inbox after processing so on_demand mode doesn't loop
+                    coreAgent.clearInbox();
+
                     // ─── PERSIST MEMORIES PERIODICALLY ───
                     if (Math.random() < 0.3) {
                         const recentMemories = coreAgent.memories.slice(-3);
                         await this.memoryStore.saveMemories(id, recentMemories, this.sessionId);
                     }
 
-                    setTimeout(() => this.thinkingLocks.set(id, false), 15000);
+                    const cooldown = this.llmConfig.mode === 'on_demand' ? 3000 : this.llmConfig.thinkIntervalMs;
+                    setTimeout(() => this.thinkingLocks.set(id, false), cooldown);
 
                 }).catch(err => {
                     console.error(`Agent ${id} think error:`, err);
-                    setTimeout(() => this.thinkingLocks.set(id, false), 15000);
+                    coreAgent.clearInbox();
+                    const cooldown = this.llmConfig.mode === 'on_demand' ? 5000 : this.llmConfig.thinkIntervalMs;
+                    setTimeout(() => this.thinkingLocks.set(id, false), cooldown);
                 });
             }
         });
