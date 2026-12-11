@@ -51,7 +51,7 @@ export function loadEnvFiles(): void {
 const PROVIDER_DEFAULTS: Record<string, { baseUrl: string; model: string }> = {
     gemini: {
         baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
     },
     openrouter: {
         baseUrl: 'https://openrouter.ai/api/v1',
