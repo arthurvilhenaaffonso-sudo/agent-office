@@ -49,6 +49,8 @@ export class ToolExecutor {
                 return this.complianceAudit(params);
             case 'scaffold_site':
                 return this.scaffoldSite(params.slug || 'demo-site', params.html || '');
+            case 'search_local_leads':
+                return this.searchLocalLeads(params);
             default:
                 return { success: false, output: '', error: `Unknown tool: ${toolName}` };
         }
@@ -288,4 +290,291 @@ export class ToolExecutor {
             return { success: false, output: '', error: `Failed to scaffold site: ${e.message}` };
         }
     }
+
+    /**
+     * Nationwide Brazil local business lead finder (0-cost OpenStreetMap Overpass API,
+     * with optional Google Places API upgrade when GOOGLE_PLACES_API_KEY is set).
+     * Scores each business (0-100) by likelihood of needing/buying a website.
+     */
+    private async searchLocalLeads(params: {
+        niche?: string;
+        city?: string;
+        limit?: number;
+        onlyWithoutWebsite?: boolean;
+    }): Promise<ToolResult> {
+        const niche = String(params.niche || 'dentista').trim();
+        const city = String(params.city || 'Curitiba').trim();
+        const limit = Math.min(50, Math.max(5, Number(params.limit || 20)));
+        const onlyWithoutWebsite = params.onlyWithoutWebsite !== false;
+
+        try {
+            let leads: Array<{
+                name: string;
+                phone: string;
+                whatsappLink: string;
+                address: string;
+                website: string;
+                social: string;
+                rating?: string;
+                score: number;
+                reason: string;
+            }> = [];
+
+            const googleKey = process.env.GOOGLE_PLACES_API_KEY;
+            if (googleKey) {
+                leads = await this.fetchLeadsGooglePlaces(niche, city, googleKey, onlyWithoutWebsite);
+            } else {
+                leads = await this.fetchLeadsOpenStreetMap(niche, city, onlyWithoutWebsite);
+            }
+
+            // Sort by highest buyer probability score first
+            leads.sort((a, b) => b.score - a.score);
+            const topLeads = leads.slice(0, limit);
+
+            if (topLeads.length === 0) {
+                return {
+                    success: true,
+                    output: `Nenhum lead encontrado para "${niche}" em "${city}" com os filtros atuais. Tente outra cidade maior (ex.: São Paulo, Curitiba, Campinas, Belo Horizonte) ou outro nicho (dentista, estetica, clinica, advogado, veterinario, oficina).`,
+                };
+            }
+
+            // Save Markdown + CSV reports to outputs/
+            await fs.mkdir(this.outputsDir, { recursive: true });
+            const baseSlug = `leads_${this.sanitizeSlug(niche)}_${this.sanitizeSlug(city)}`;
+            const mdFile = `${baseSlug}.md`;
+            const csvFile = `${baseSlug}.csv`;
+
+            const mdLines = [
+                `# Leads Qualificados — ${niche} em ${city} (Sem Site)`,
+                ``,
+                `> Fonte: ${googleKey ? 'Google Places API' : 'OpenStreetMap (Grátis — Brasil inteiro)'} | Total filtrado: **${topLeads.length}** de ${leads.length} negócios`,
+                ``,
+                `| Score | Negócio | Telefone / WhatsApp | Endereço | Sinal / Motivo |`,
+                `| :---: | :--- | :--- | :--- | :--- |`,
+                ...topLeads.map(l => {
+                    const contact = l.whatsappLink ? `[${l.phone}](${l.whatsappLink})` : (l.phone || '—');
+                    return `| **${l.score}/100** | ${l.name} | ${contact} | ${l.address || city} | ${l.reason} |`;
+                }),
+                ``,
+            ];
+            await fs.writeFile(path.join(this.outputsDir, mdFile), mdLines.join('\n'), 'utf-8');
+
+            const csvEscape = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+            const csvLines = [
+                'score,nome,telefone,whatsapp_link,endereco,social,motivo',
+                ...topLeads.map(l => [
+                    l.score,
+                    csvEscape(l.name),
+                    csvEscape(l.phone),
+                    csvEscape(l.whatsappLink),
+                    csvEscape(l.address),
+                    csvEscape(l.social),
+                    csvEscape(l.reason),
+                ].join(',')),
+            ];
+            await fs.writeFile(path.join(this.outputsDir, csvFile), csvLines.join('\n'), 'utf-8');
+
+            const preview = topLeads.slice(0, 8)
+                .map((l, i) => `${i + 1}. [${l.score}/100] ${l.name} | Tel: ${l.phone || 'sem tel'} | ${l.address || city} (${l.reason})`)
+                .join('\n');
+
+            return {
+                success: true,
+                output: `Encontrados ${topLeads.length} leads qualificados de "${niche}" em ${city}!\nSalvo em outputs/${mdFile} e outputs/${csvFile}\n\nTop Leads:\n${preview}`,
+            };
+        } catch (e: any) {
+            return { success: false, output: '', error: `Lead search failed: ${e.message}` };
+        }
+    }
+
+    private formatBrazilWhatsApp(rawPhone: string): string {
+        const digits = rawPhone.replace(/\D/g, '');
+        if (digits.length < 10) return '';
+        const withCountry = digits.startsWith('55') ? digits : `55${digits}`;
+        return `https://wa.me/${withCountry}`;
+    }
+
+    private mapNicheToOsmFilter(niche: string): string {
+        const n = niche.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (/dent|odonto/.test(n)) return '["amenity"="dentist"]';
+        if (/clinica|medic|saude/.test(n)) return '["amenity"~"clinic|doctors"]';
+        if (/estetic|salao|barbear|belez|cabel/.test(n)) return '["shop"~"beauty|hairdresser"]';
+        if (/advog|jurid/.test(n)) return '["office"="lawyer"]';
+        if (/vet|pet/.test(n)) return '["amenity"="veterinary"]';
+        if (/oficin|mecan|auto|carro/.test(n)) return '["shop"="car_repair"]';
+        if (/academ|pilates|fitness/.test(n)) return '["leisure"="fitness_centre"]';
+        if (/contab|contad/.test(n)) return '["office"="accountant"]';
+        if (/arquit|engenhar/.test(n)) return '["office"~"architect|engineer"]';
+        if (/imob/.test(n)) return '["office"="estate_agent"]';
+        if (/fisio/.test(n)) return '["healthcare"="physiotherapist"]';
+        if (/restaur|pizz|lanch|padar/.test(n)) return '["amenity"~"restaurant|cafe"]';
+        return '["amenity"="dentist"]';
+    }
+
+    private async fetchLeadsOpenStreetMap(niche: string, city: string, onlyWithoutWebsite: boolean) {
+        const osmFilter = this.mapNicheToOsmFilter(niche);
+        const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(city + ', Brazil')}&format=json&limit=1`;
+        const nomRes = await fetch(nomUrl, {
+            headers: { 'User-Agent': 'AgentOffice-LeadFinder/1.0' },
+        });
+        if (!nomRes.ok) {
+            throw new Error(`Nominatim geocode failed (${nomRes.status})`);
+        }
+        const nomData = await nomRes.json();
+        if (!Array.isArray(nomData) || nomData.length === 0 || !nomData[0].boundingbox) {
+            throw new Error(`Cidade "${city}" não encontrada no mapa do Brasil.`);
+        }
+
+        const [south, north, west, east] = nomData[0].boundingbox;
+        const query = `
+[out:json][timeout:20];
+(
+  node${osmFilter}(${south},${west},${north},${east});
+  way${osmFilter}(${south},${west},${north},${east});
+);
+out tags center;
+`;
+        const endpoints = [
+            'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+            'https://overpass-api.de/api/interpreter',
+            'https://overpass.kumi.systems/api/interpreter',
+        ];
+
+        let data: any = null;
+        let lastErr = '';
+        for (const url of endpoints) {
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'User-Agent': 'AgentOffice-LeadFinder/1.0',
+                    },
+                    body: `data=${encodeURIComponent(query)}`,
+                });
+                if (res.ok) {
+                    const parsed = await res.json();
+                    if (parsed && Array.isArray(parsed.elements)) {
+                        data = parsed;
+                        break;
+                    }
+                    lastErr = 'Invalid Overpass payload';
+                } else {
+                    lastErr = `${res.status} ${res.statusText}`;
+                }
+            } catch (err: any) {
+                lastErr = err.message;
+            }
+        }
+
+        if (!data) {
+            throw new Error(`Overpass API unavailable (${lastErr})`);
+        }
+
+        const results: Array<{
+            name: string;
+            phone: string;
+            whatsappLink: string;
+            address: string;
+            website: string;
+            social: string;
+            score: number;
+            reason: string;
+        }> = [];
+
+        const seen = new Set<string>();
+        for (const el of data.elements || []) {
+            const tags = el.tags || {};
+            const name = (tags.name || '').trim();
+            if (!name || seen.has(name.toLowerCase())) continue;
+            seen.add(name.toLowerCase());
+
+            const website = tags.website || tags['contact:website'] || tags.url || '';
+            if (onlyWithoutWebsite && website) continue;
+
+            const phone = tags['contact:whatsapp'] || tags.phone || tags['contact:phone'] || '';
+            const social = tags['contact:instagram'] || tags['contact:facebook'] || tags.instagram || tags.facebook || '';
+            const addrParts = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb']].filter(Boolean);
+            const address = addrParts.join(', ');
+
+            let score = 0;
+            const reasons: string[] = [];
+            if (!website) { score += 40; reasons.push('Sem site'); }
+            if (phone) { score += 30; reasons.push('Tem tel/WhatsApp'); }
+            if (address) { score += 15; reasons.push('Endereço completo'); }
+            if (social) { score += 15; reasons.push('Só rede social'); }
+
+            results.push({
+                name,
+                phone,
+                whatsappLink: this.formatBrazilWhatsApp(phone),
+                address,
+                website,
+                social,
+                score,
+                reason: reasons.join(' + '),
+            });
+        }
+        return results;
+    }
+
+    private async fetchLeadsGooglePlaces(niche: string, city: string, apiKey: string, onlyWithoutWebsite: boolean) {
+        const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': apiKey,
+                'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount',
+            },
+            body: JSON.stringify({
+                textQuery: `${niche} em ${city}, Brasil`,
+                languageCode: 'pt-BR',
+                maxResultCount: 20,
+            }),
+        });
+        if (!res.ok) {
+            throw new Error(`Google Places Error: ${res.status} ${res.statusText}`);
+        }
+        const data = await res.json();
+        const results: Array<{
+            name: string;
+            phone: string;
+            whatsappLink: string;
+            address: string;
+            website: string;
+            social: string;
+            rating?: string;
+            score: number;
+            reason: string;
+        }> = [];
+
+        for (const p of data.places || []) {
+            const website = p.websiteUri || '';
+            if (onlyWithoutWebsite && website) continue;
+            const phone = p.nationalPhoneNumber || '';
+            const rating = Number(p.rating || 0);
+            const reviews = Number(p.userRatingCount || 0);
+
+            let score = 0;
+            const reasons: string[] = [];
+            if (!website) { score += 40; reasons.push('Sem site'); }
+            if (phone) { score += 20; reasons.push('Tem tel'); }
+            if (rating >= 4.5) { score += 20; reasons.push(`${rating}★`); }
+            if (reviews >= 20) { score += 20; reasons.push(`${reviews} avaliações`); }
+
+            results.push({
+                name: p.displayName?.text || 'Sem nome',
+                phone,
+                whatsappLink: this.formatBrazilWhatsApp(phone),
+                address: p.formattedAddress || '',
+                website,
+                social: '',
+                rating: rating ? `${rating}★ (${reviews})` : '',
+                score,
+                reason: reasons.join(' + '),
+            });
+        }
+        return results;
+    }
 }
+
