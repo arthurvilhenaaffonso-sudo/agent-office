@@ -56,6 +56,7 @@ export class OfficeRoom extends Room<OfficeState> {
         'hunter-desk': { x: 26, y: 16, type: 'desk' },
         'builder-desk': { x: 26, y: 22, type: 'desk' },
         'closer-desk': { x: 32, y: 18, type: 'desk' },
+        'tester-desk': { x: 32, y: 24, type: 'desk' },
         // Áreas compartilhadas
         'meeting-table': { x: 10, y: 5, type: 'table' },
         'coffee-machine': { x: 25, y: 27, type: 'appliance' },
@@ -191,7 +192,9 @@ export class OfficeRoom extends Room<OfficeState> {
 
             // Smart fallback routing if no explicit @mention
             if (mentionedIds.length === 0) {
-                if (/(site|cloudflare|automa[cç]|n8n|c[oó]digo|html)/i.test(text)) {
+                if (/(testar|teste|qa|bug|funcionalidade|auditar site|workers\.dev|pages\.dev)/i.test(text)) {
+                    mentionedIds.push('tester');
+                } else if (/(site|cloudflare|automa[cç]|n8n|c[oó]digo|html)/i.test(text)) {
                     mentionedIds.push('builder');
                 } else if (/(proposta|upwork|workana|vaga|linkedin|lead|google maps|freela|cliente)/i.test(text)) {
                     mentionedIds.push('hunter');

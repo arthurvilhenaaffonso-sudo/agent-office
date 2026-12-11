@@ -112,6 +112,7 @@ export function TaskBoard() {
                             <option value="hunter">🎯 Hunter (Google Maps & Jobs USD)</option>
                             <option value="builder">⚡ Builder (Sites 1-Dia & Cloudflare)</option>
                             <option value="closer">🤝 Closer (Propostas &lt;30m &amp; ATS)</option>
+                            <option value="tester">🧪 Tester (QA &amp; Testador de Sites)</option>
                         </optgroup>
                     </select>
                     <button type="submit" style={{

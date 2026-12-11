@@ -51,6 +51,8 @@ export class ToolExecutor {
                 return this.scaffoldSite(params.slug || 'demo-site', params.html || '');
             case 'search_local_leads':
                 return this.searchLocalLeads(params);
+            case 'test_site':
+                return this.testSite(params);
             default:
                 return { success: false, output: '', error: `Unknown tool: ${toolName}` };
         }
@@ -576,5 +578,192 @@ out tags center;
         }
         return results;
     }
+
+    /**
+     * Automated QA & Feature Tester for both local generated sites (by slug)
+     * and live deployed URLs (e.g. Cloudflare Workers / Pages).
+     */
+    private async testSite(params: { target?: string; url?: string; slug?: string }): Promise<ToolResult> {
+        const target = String(params.target || params.url || params.slug || '').trim();
+        if (!target) {
+            return { success: false, output: '', error: 'Informe target (URL https://... ou slug local como clinica-sorriso-prime).' };
+        }
+
+        let html = '';
+        let sourceLabel = target;
+        let httpInfo = '';
+        const criticalErrors: string[] = [];
+        const warnings: string[] = [];
+        const passed: string[] = [];
+
+        try {
+            if (/^https?:\/\//i.test(target)) {
+                const start = Date.now();
+                const res = await fetch(target, { redirect: 'follow' });
+                const ms = Date.now() - start;
+                httpInfo = `HTTP ${res.status} (${ms}ms)`;
+                if (!res.ok) {
+                    criticalErrors.push(`Site retornou erro HTTP ${res.status} (${res.statusText}).`);
+                } else {
+                    passed.push(`Online com sucesso: HTTP ${res.status} em ${ms}ms.`);
+                }
+                if (!target.toLowerCase().startsWith('https://')) {
+                    warnings.push('URL sem HTTPS — sempre entregue com SSL/HTTPS ativo.');
+                } else {
+                    passed.push('HTTPS ativo.');
+                }
+                html = await res.text();
+            } else {
+                const safeSlug = this.sanitizeSlug(target);
+                const candidates = [
+                    path.join(this.outputsDir, 'sites', safeSlug, 'index.html'),
+                    path.resolve(process.cwd(), 'demos', safeSlug, 'index.html'),
+                    path.resolve(process.cwd(), '../../demos', safeSlug, 'index.html'),
+                ];
+                let foundPath = '';
+                for (const c of candidates) {
+                    try {
+                        await fs.access(c);
+                        foundPath = c;
+                        break;
+                    } catch {
+                        // continue
+                    }
+                }
+                if (!foundPath) {
+                    return { success: false, output: '', error: `Site local "${target}" não encontrado em outputs/sites/ nem em demos/.` };
+                }
+                sourceLabel = foundPath;
+                html = await fs.readFile(foundPath, 'utf-8');
+                passed.push(`Arquivo local carregado (${html.length} bytes).`);
+            }
+
+            // 1. HTML structure & SEO
+            if (/<!doctype html>/i.test(html)) passed.push('DOCTYPE HTML5 válido.');
+            else criticalErrors.push('Faltando <!DOCTYPE html>.');
+
+            const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+            if (titleMatch && titleMatch[1].trim().length >= 5) {
+                passed.push(`Título SEO presente: "${titleMatch[1].trim().slice(0, 60)}"`);
+            } else {
+                criticalErrors.push('Tag <title> ausente ou muito curta.');
+            }
+
+            if (/<meta[^>]+name=["']description["'][^>]*>/i.test(html)) {
+                passed.push('Meta description configurada.');
+            } else {
+                warnings.push('Meta description ausente (importante para preview no Google e WhatsApp).');
+            }
+
+            if (/<h1[^>]*>/i.test(html)) passed.push('Heading principal <h1> encontrado.');
+            else warnings.push('Nenhuma tag <h1> encontrada.');
+
+            // 2. Mobile responsiveness
+            if (/<meta[^>]+name=["']viewport["'][^>]*>/i.test(html)) {
+                passed.push('Meta viewport mobile configurada.');
+            } else {
+                criticalErrors.push('Faltando <meta name="viewport"> — o site vai quebrar no celular.');
+            }
+
+            if (/@media\s*\(|sm:|md:|lg:|grid-template-columns|flex-wrap/i.test(html)) {
+                passed.push('CSS responsivo detectado (@media / grid / flex).');
+            } else {
+                warnings.push('Poucos sinais de CSS responsivo — revise no celular.');
+            }
+
+            // 3. Links & WhatsApp validation
+            const hrefMatches = [...html.matchAll(/<a\b[^>]*href=["']([^"']*)["'][^>]*>/gi)].map(m => m[1].trim());
+            const waLinks = hrefMatches.filter(h => /wa\.me|whatsapp\.com/i.test(h));
+            const emptyLinks = hrefMatches.filter(h => h === '' || h === '#' || /^javascript:/i.test(h));
+
+            if (waLinks.length > 0) {
+                passed.push(`${waLinks.length} botão(ões)/link(s) de WhatsApp encontrados.`);
+                const fakeWa = waLinks.filter(w => /(5511999999999|550000000000|000000000|12345678|SEU_NUMERO|XXXXXXXX)/i.test(w));
+                if (fakeWa.length > 0) {
+                    warnings.push(`Link de WhatsApp ainda usa número de demonstração/placeholder (${fakeWa[0].slice(0, 50)}) — troque pelo número real do cliente antes de entregar!`);
+                }
+            } else {
+                warnings.push('Nenhum link de WhatsApp (wa.me) encontrado — essencial para conversão local.');
+            }
+
+            if (emptyLinks.length > 0) {
+                warnings.push(`${emptyLinks.length} link(s) vazios ou apontando para "#" (revise se todos levam a alguma seção/ação real).`);
+            }
+
+            // 4. Forms check
+            const formMatches = [...html.matchAll(/<form\b([^>]*)>/gi)];
+            if (formMatches.length > 0) {
+                const hasJsHandler = /addEventListener\s*\(\s*["']submit["']|onsubmit=/i.test(html);
+                const hasAction = formMatches.every(m => /action=["']https?:\/\//i.test(m[1]));
+                if (hasJsHandler || hasAction) {
+                    passed.push(`${formMatches.length} formulário(s) com handler/action configurados.`);
+                } else {
+                    criticalErrors.push('Formulário encontrado sem action válida nem handler JS de submit (botão enviar não fará nada).');
+                }
+            }
+
+            // 5. Inline JavaScript syntax validation
+            const scriptBlocks = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+            let jsErrors = 0;
+            for (let i = 0; i < scriptBlocks.length; i++) {
+                const code = scriptBlocks[i][1].trim();
+                if (!code) continue;
+                try {
+                    // Validate JS syntax without executing it
+                    new Function(code);
+                } catch (jsErr: any) {
+                    jsErrors++;
+                    criticalErrors.push(`Erro de sintaxe JavaScript no bloco <script> #${i + 1}: ${jsErr.message}`);
+                }
+            }
+            if (scriptBlocks.length > 0 && jsErrors === 0) {
+                passed.push(`${scriptBlocks.length} bloco(s) de JavaScript validados sem erro de sintaxe.`);
+            }
+
+            // 6. Placeholder / generic text check
+            const placeholderMatches = html.match(/(lorem ipsum|\[todo\]|\[nome|example\.com|seu_telefone|inserir aqui)/gi);
+            if (placeholderMatches && placeholderMatches.length > 0) {
+                const unique = [...new Set(placeholderMatches.map(s => s.toLowerCase()))];
+                criticalErrors.push(`Textos genéricos/placeholders encontrados: ${unique.join(', ')}.`);
+            } else {
+                passed.push('Nenhum texto genérico (Lorem ipsum / TODO) encontrado.');
+            }
+
+            // Compute QA score (0-100)
+            const score = Math.max(0, Math.min(100, 100 - criticalErrors.length * 25 - warnings.length * 8));
+            const status = criticalErrors.length === 0 && score >= 75 ? 'PASS' : 'FAIL';
+
+            const reportLines = [
+                `# Relatório de QA (Tester) — ${target}`,
+                ``,
+                `- **Status:** **${status}**`,
+                `- **Score de Qualidade:** **${score}/100**`,
+                `- **Alvo:** \`${sourceLabel}\` ${httpInfo ? `(${httpInfo})` : ''}`,
+                ``,
+                `## ❌ Erros Críticos (${criticalErrors.length})`,
+                criticalErrors.length ? criticalErrors.map(e => `- ${e}`).join('\n') : '- Nenhum erro crítico.',
+                ``,
+                `## ⚠️ Alertas / Ajustes antes de entregar (${warnings.length})`,
+                warnings.length ? warnings.map(w => `- ${w}`).join('\n') : '- Nenhum alerta.',
+                ``,
+                `## ✅ Testes Aprovados (${passed.length})`,
+                passed.map(p => `- ${p}`).join('\n'),
+                ``,
+            ];
+            const reportText = reportLines.join('\n');
+
+            await fs.mkdir(this.outputsDir, { recursive: true });
+            const qaFile = `qa_${this.sanitizeSlug(target)}.md`;
+            await fs.writeFile(path.join(this.outputsDir, qaFile), reportText, 'utf-8');
+
+            return {
+                success: true,
+                output: `STATUS: ${status} | Score: ${score}/100 | Salvo em outputs/${qaFile}\n\n${reportText}`,
+            };
+        } catch (e: any) {
+            return { success: false, output: '', error: `test_site falhou: ${e.message}` };
+        }
+    }
 }
+
 
