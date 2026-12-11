@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clínica Sorriso Prime | Odontologia Avançada e Humanizada</title>
+    <meta name="description" content="Sorria com confiança. Implantes, Clareamento, Ortodontia e Estética Dental com tecnologia de ponta em um só lugar. Agende sua avaliação!">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #0284c7;
+            --primary-dark: #0369a1;
+            --primary-light: #e0f2fe;
+            --accent: #0ea5e9;
+            --success: #10b981;
+            --text-main: #0f172a;
+            --text-muted: #475569;
+            --bg-light: #f8fafc;
+            --white: #ffffff;
+            --max-width: 1200px;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.1);
+            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+            --shadow-lg: 0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04);
+            --radius: 12px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: var(--text-main);
+            background-color: var(--white);
+        }
+
+        body {
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        a {
+            text-decoration: none;
+            color: inherit;
+        }
+
+        ul {
+            list-style: none;
+        }
+
+        .container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 0 1.5rem;
+        }
+
+        /* Botão WhatsApp Flutuante */
+        .whatsapp-float {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background-color: #25d366;
+            color: white;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(37, 211, 102, 0.4);
+            z-index: 1000;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .whatsapp-float:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 20px rgba(37, 211, 102, 0.6);
+        }
+
+        .whatsapp-float svg {
+            width: 35px;
+            height: 35px;
+            fill: white;
+        }
+
+        /* Header / Navbar */
+        header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e2e8f0;
+            z-index: 999;
+            transition: all 0.3s ease;
+        }
+
+        .nav-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 80px;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .logo span {
+            color: var(--text-main);
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+            align-items: center;
+        }
+
+        .nav-links a {
+            font-weight: 500;
+            color: var(--text-muted);
+            transition: color 0.2s;
+        }
+
+        .nav-links a:hover {
+            color: var(--primary);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.5rem;
+            border-radius: var(--radius);
+            font-weight: 600;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            border: none;
+        }
+
+        .btn-primary {
+            background-color: var(--primary);
+            color: var(--white);
+            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.3);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-dark);
+            transform: translateY(-1px);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 2px solid var(--primary);
+            color: var(--primary);
+        }
+
+        .btn-outline:hover {
+            background-color: var(--primary-light);
+        }
+
+        /* Hero Section */
+        .hero {
+            padding: 140px 0 80px;
+            background: linear-gradient(135deg, var(--bg-light) 0%, var(--primary-light) 100%);
+            position: relative;
+        }
+
+        .hero-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3rem;
+            align-items: center;
+        }
+
+        .hero-content h1 {
+            font-size: 3rem;
+            line-height: 1.15;
+            font-weight: 800;
+            margin-bottom: 1.5rem;
+            color: var(--text-main);
+        }
+
+        .hero-content h1 span {
+            color: var(--primary);
+        }
+
+        .hero-content p {
+            font-size: 1.125rem;
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+        }
+
+        .hero-badges {
+            display: flex;
+            gap: 2rem;
+            margin-top: 2.5rem;
+            padding-top: 2rem;
+            border-top: 1px solid #cbd5e1;
+        }
+
+        .badge-item h3 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .badge-item p {
+            font-size: 0.875rem;
+            margin: 0;
+            color: var(--text-muted);
+        }
+
+        .hero-card {
+            background: var(--white);
+            padding: 2.5rem;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+            border: 1px solid #e2e8f0;
+        }
+
+        .hero-card h3 {
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+            text-align: center;
+        }
+
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-light);
+        }
+
+        /* Serviços */
+        .services {
+            padding: 100px 0;
+            background: var(--white);
+        }
+
+        .section-header {
+            text-align: center;
+            max-width: 700px;
+            margin: 0 auto 4rem;
+        }
+
+        .section-header span {
+            color: var(--primary);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-size: 0.875rem;
+            display: block;
+            margin-bottom: 0.5rem;
+        }
+
+        .section-header h2 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+
+        .section-header p {
+            color: var(--text-muted);
+            font-size: 1.125rem;
+        }
+
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 2rem;
+        }
+
+        .service-card {
+            background: var(--bg-light);
+            padding: 2.5rem 2rem;
+            border-radius: var(--radius);
+            transition: transform 0.3s, box-shadow 0.3s;
+            border: 1px solid #e2e8f0;
+        }
+
+        .service-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-md);
+            background: var(--white);
+            border-color: var(--primary);
+        }
+
+        .service-icon {
+            width: 50px;
+            height: 50px;
+            background: var(--primary-light);
+            color: var(--primary);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 1.5rem;
+        }
+
+        .service-card h3 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 0.75rem;
+        }
+
+        .service-card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        /* Diferenciais / Sobre */
+        .features {
+            padding: 80px 0;
+            background: var(--bg-light);
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4rem;
+            align-items: center;
+        }
+
+        .features-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        .feature-item {
+            display: flex;
+            gap: 1rem;
+            align-items: flex-start;
+        }
+
+        .feature-check {
+            background: var(--success);
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 0.875rem;
+            font-weight: bold;
+        }
+
+        .feature-text h4 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .feature-text p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .features-image-box {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            height: 450px;
+            border-radius: var(--radius);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 2rem;
+            font-weight: bold;
+            text-align: center;
+            padding: 2rem;
+            box-shadow: var(--shadow-md);
+        }
+
+        /* Depoimentos */
+        .testimonials {
+            padding: 100px 0;
+            background: var(--white);
+        }
+
+        .testimonials-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 2rem;
+        }
+
+        .testimonial-card {
+            background: var(--bg-light);
+            padding: 2rem;
+            border-radius: var(--radius);
+            border: 1px solid #e2e8f0;
+            position: relative;
+        }
+
+        .stars {
+            color: #f59e0b;
+            margin-bottom: 1rem;
+            font-size: 1.1rem;
+        }
+
+        .testimonial-card p {
+            font-style: italic;
+            color: var(--text-muted);
+            margin-bottom: 1.5rem;
+            font-size: 0.95rem;
+        }
+
+        .client-info h4 {
+            font-weight: 700;
+            font-size: 1rem;
+        }
+
+        .client-info span {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* FAQ */
+        .faq {
+            padding: 100px 0;
+            background: var(--bg-light);
+        }
+
+        .faq-container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .faq-item {
+            background: var(--white);
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            overflow: hidden;
+        }
+
+        .faq-question {
+            padding: 1.25rem 1.5rem;
+            font-weight: 700;
+            font-size: 1.05rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .faq-answer {
+            padding: 0 1.5rem 1.25rem;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        /* CTA Final */
+        .cta-section {
+            padding: 80px 0;
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+            color: white;
+            text-align: center;
+        }
+
+        .cta-section h2 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+
+        .cta-section p {
+            font-size: 1.125rem;
+            margin-bottom: 2rem;
+            opacity: 0.9;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .btn-light {
+            background: white;
+            color: var(--primary);
+            font-weight: 700;
+            padding: 1rem 2rem;
+            font-size: 1.1rem;
+        }
+
+        .btn-light:hover {
+            background: var(--bg-light);
+        }
+
+        /* Footer */
+        footer {
+            background: var(--text-main);
+            color: white;
+            padding: 50px 0 20px;
+            font-size: 0.9rem;
+        }
+
+        .footer-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 3rem;
+            margin-bottom: 3rem;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 3rem;
+        }
+
+        .footer-col h4 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 1.25rem;
+            color: var(--accent);
+        }
+
+        .footer-col p, .footer-col ul li {
+            color: #94a3b8;
+            margin-bottom: 0.75rem;
+        }
+
+        .footer-bottom {
+            text-align: center;
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+
+        /* Responsivo */
+        @media (max-width: 968px) {
+            .hero-grid, .features-grid {
+                grid-template-columns: 1fr;
+                gap: 3rem;
+            }
+            .hero-content h1 {
+                font-size: 2.3rem;
+            }
+            .nav-links {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Botão WhatsApp Flutuante -->
+    <a href="https://wa.me/5511999999999?text=Olá!%20Gostaria%20de%20agendar%20uma%20avaliação%20na%20Clínica%20Sorriso%20Prime." class="whatsapp-float" target="_blank" aria-label="Fale conosco pelo WhatsApp">
+        <svg viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
+    </a>
+
+    <!-- Header -->
+    <header>
+        <div class="container nav-container">
+            <a href="#" class="logo">🦷 Sorriso<span>Prime</span></a>
+            <nav class="nav-links">
+                <a href="#servicos">Servicios</a>
+                <a href="#diferenciais">Diferenciais</a>
+                <a href="#depoimentos">Depoimentos</a>
+                <a href="#faq">FAQ</a>
+            </nav>
+            <a href="#agendar" class="btn btn-primary">Agendar Consulta</a>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero" id="agendar">
+        <div class="container hero-grid">
+            <div class="hero-content">
+                <h1>O sorriso dos seus sonhos com tecnologia e <span>conforto absoluto</span>.</h1>
+                <p>Especialistas renomados, ambiente moderno e atendimento humanizado. Transforme sua autoestima na Clínica Sorriso Prime.</p>
+                <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                    <a href="https://wa.me/5511999999999?text=Olá!%20Gostaria%20de%20agendar%20uma%20avaliação." class="btn btn-primary" style="padding: 1rem 2rem; font-size: 1.05rem;">Quero Agendar por WhatsApp</a>
+                </div>
+                <div class="hero-badges">
+                    <div class="badge-item">
+                        <h3>+15 mil</h3>
+                        <p>Sorrisos transformados</p>
+                    </div>
+                    <div class="badge-item">
+                        <h3>4.9★</h3>
+                        <p>Avaliação no Google</p>
+                    </div>
+                    <div class="badge-item">
+                        <h3>100%</h3>
+                        <p>Seguro e Indolor</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="hero-card">
+                <h3>Agende sua Avaliação</h3>
+                <p style="text-align: center; color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">Preencha os dados e entraremos em contato em minutos.</p>
+                <form onsubmit="event.preventDefault(); alert('Obrigado! Entraremos em contato em instantes para confirmar seu horário.');">
+                    <div class="form-group">
+                        <label for="nome">Nome Completo</label>
+                        <input type="text" id="nome" required placeholder="Seu nome">
+                    </div>
+                    <div class="form-group">
+                        <label for="telefone">WhatsApp / Telefone</label>
+                        <input type="tel" id="telefone" required placeholder="(11) 99999-9999">
+                    </div>
+                    <div class="form-group">
+                        <label for="servico">Tratamento de Interesse</label>
+                        <select id="servico">
+                            <option>Implantes Dentários</option>
+                            <option>Clareamento a Laser</option>
+                            <option>Alinhadores Ortodônticos</option>
+                            <option>Lentes de Contato Dental</option>
+                            <option>Check-up Preventivo</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem; padding: 1rem;">Confirmar Agendamento</button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <!-- Serviços -->
+    <section class="services" id="servicos">
+        <div class="container">
+            <div class="section-header">
+                <span>Nossas Especialidades</span>
+                <h2>Tratamentos completas para todas as suas necessidades</h2>
+                <p>Contamos com equipamentos de última geração para garantir procedimentos rápidos, seguros e altamente estéticos.</p>
+            </div>
+            <div class="services-grid">
+                <div class="service-card">
+                    <div class="service-icon">💎</div>
+                    <h3>Implantes Dentários</h3>
+                    <p>Recupere a função mastigatória e a naturalidade do seu sorriso com implantes de alta durabilidade e tecnologia guiada.</p>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">✨</div>
+                    <h3>Clareamento a Laser</h3>
+                    <p>Dentes até 8 tons mais brancos em uma única sessão, com proteção avançada para evitar sensibilidade.</p>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">😁</div>
+                    <h3>Lentes de Contato Dental</h3>
+                    <p>Finas lâminas de porcelana personalizadas para corrigir formato, cor e alinhar o seu sorriso com perfeição.</p>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">📐</div>
+                    <h3>Ortodontia Estética</h3>
+                    <p>Alinhadores invisíveis e braquetes de safira para corrigir o posicionamento dos dentes com máxima discrição.</p>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">🛡️</div>
+                    <h3>Check-up Preventivo</h3>
+                    <p>Câmeras intraorais de alta resolução para detecção precoce de cáries e problemas gengivais antes que gerem dor.</p>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">🌟</div>
+                    <h3>Endodontia e Próteses</h3>
+                    <p>Tratamento de canal sem dor com microscopia eletrônica e reabilitação oral completa.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Diferenciais -->
+    <section class="features" id="diferenciais">
+        <div class="container features-grid">
+            <div>
+                <div class="section-header" style="text-align: left; margin-bottom: 2rem;">
+                    <span>Por que nos escolher?</span>
+                    <h2>Tecnologia e humanização em perfeita harmonia</h2>
+                    <p>Na Clínica Sorriso Prime, você não é apenas mais um paciente. Cuidamos de você em cada detalhe.</p>
+                </div>
+                <div class="features-list">
+                    <div class="feature-item">
+                        <div class="feature-check">✓</div>
+                        <div class="feature-text">
+                            <h4>Anestesia Digital Sem Dor</h4>
+                            <p>Esqueça a agulha tradicional. Nosso sistema computadorizado injeta o anestésico de forma indolor.</p>
+                        </div>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-check">✓</div>
+                        <div class="feature-text">
+                            <h4>Escaneamento 3D Intraoral</h4>
+                            <p>Sem moldagens desconfortáveis com massinha. Tudo digital e instantâneo.</p>
+                        </div>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-check">✓</div>
+                        <div class="feature-text">
+                            <h4>Equipe Multidisciplinar</h4>
+                            <p>Especialistas em todas as áreas da odontologia reunidos em um único local para o seu conforto.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="features-image-box">
+                <div>
+                    <div>📸 [ Espaço para Foto da Clínica / Equipamentos ]</div>
+                    <p style="font-size: 1rem; font-weight: normal; margin-top: 1rem; opacity: 0.9;">Ambiente climatizado, moderno e projetado para seu relaxamento total.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Depoimentos -->
+    <section class="testimonials" id="depoimentos">
+        <div class="container">
+            <div class="section-header">
+                <span>Histórias Reais</span>
+                <h2>O que nossos pacientes dizem</h2>
+                <p>Veja relatos de quem já transformou o sorriso e a vida com a Sorriso Prime.</p>
+            </div>
+            <div class="testimonials-grid">
+                <div class="testimonial-card">
+                    <div class="stars">★★★★★</div>
+                    <p>"Fiz meus implantes com a Dra. e equipe. Simplesmente impecável! Zero dor no pós-operatório e recuperei minha autoestima completamente. Recomendo de olhos fechados."</p>
+                    <div class="client-info">
+                        <h4>Carlos Eduardo Mendes</h4>
+                        <span>Implantes Dentários</span>
+                    </div>
+                </div>
+                <div class="testimonial-card">
+                    <div class="stars">★★★★★</div>
+                    <p>"O clareamento a laser superou todas as minhas expectativas. O atendimento é pontual, a clínica é linda e super limpa. Nota 10!"</p>
+                    <div class="client-info">
+                        <h4>Juliana Almeida</h4>
+                        <span>Clareamento Dental</span>
+                    </div>
+                </div>
+                <div class="testimonial-card">
+                    <div class="stars">★★★★★</div>
+                    <p>"Sempre tive pavor de dentista até conhecer a Sorriso Prime. A anestesia digital é real, não senti absolutamente nada. Excelente clínica!"</p>
+                    <div class="client-info">
+                        <h4>Marcos Vinícius</h4>
+                        <span>Check-up e Restaurações</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="faq" id="faq">
+        <div class="container">
+            <div class="section-header">
+                <span>Dúvidas Frequentes</span>
+                <h2>Tudo o que você precisa saber antes da sua consulta</h2>
+            </div>
+            <div class="faq-container">
+                <div class="faq-item">
+                    <div class="faq-question">A consulta de avaliação tem custo? +</div>
+                    <div class="faq-answer">Realizamos uma avaliação inicial detalhada para entender suas necessidades e apresentar o plano de tratamento adequado. Entre em contato via WhatsApp para verificar as condições atuais de agendamento.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">O tratamento com implantes dói? +</div>
+                    <div class="faq-answer">Não. Utilizamos técnicas cirúrgicas minimamente invasivas e sedação consciente quando necessário. O procedimento é realizado sob anestesia profunda, garantindo total conforto.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">Vocês aceitam convênios odontológicos? +</div>
+                    <div class="faq-answer">Trabalhamos com atendimento particular focado em excelência e materiais de altíssima qualidade. No entanto, fornecemos toda a documentação necessária para que você possa solicitar o reembolso junto ao seu convênio.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">Quais são as formas de pagamento? +</div>
+                    <div class="faq-answer">Facilitamos o pagamento através de cartões de crédito em até 12x, PIX com desconto especial, boleto bancário e financiamento próprio para tratamentos mais complexos.</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Final -->
+    <section class="cta-section">
+        <div class="container">
+            <h2>Pronto para exibir o seu melhor sorriso?</h2>
+            <p>Não deixe para depois a saúde e a estética do seu bem mais precioso. Agende sua avaliação hoje mesmo!</p>
+            <a href="https://wa.me/5511999999999?text=Olá!%20Vim%20pelo%20site%20e%20quero%20agendar%20minha%20avaliação." class="btn btn-light" target="_blank">Falar com Atendente no WhatsApp</a>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-grid">
+                <div class="footer-col">
+                    <h4>🦷 Clínica Sorriso Prime</h4>
+                    <p>Referência em odontologia moderna, estética avançada e reabilitação oral. Seu sorriso em mãos experientes.</p>
+                </div>
+                <div class="footer-col">
+                    <h4>Contato</h4>
+                    <p>📍 Av. Paulista, 1000 - Sala 42 - São Paulo/SP</p>
+                    <p>📞 WhatsApp: (11) 99999-9999</p>
+                    <p>✉️ contato@sorrisoprime.com.br</p>
+                </div>
+                <div class="footer-col">
+                    <h4>Horário de Atendimento</h4>
+                    <p>Segunda a Sexta: 08:00 às 20:00</p>
+                    <p>Sábados: 08:00 às 14:00</p>
+                    <p>Domingos: Fechado</p>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2025 Clínica Sorriso Prime. Todos os direitos reservados. Desenvolvido para alta performance no Cloudflare Pages.</p>
+            </div>
+        </div>
+    </footer>
+
+</body>
+</html>
