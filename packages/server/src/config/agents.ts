@@ -155,7 +155,7 @@ REGRAS DE OURO (Playbook validado):
         communicationStyle: 'technical',
         traits: { openness: 0.8, conscientiousness: 0.95, extraversion: 0.75, agreeableness: 0.65, neuroticism: 0.1 },
         capabilities: [
-            { name: 'search_local_leads', description: 'Buscar negócios reais em qualquer cidade do Brasil sem site, com telefone/WhatsApp e score de probabilidade (0-100). Params: { niche: string, city: string, limit?: number }' },
+            { name: 'search_local_leads', description: 'Buscar negócios reais sem site em qualquer cidade do Brasil, EUA ou Europa (Portugal/UK/Espanha), com telefone/WhatsApp e score (0-100). Params: { niche: string, city: string, country?: string, limit?: number }' },
             { name: 'web_search', description: 'Buscar empresas locais sem site, vagas remotas globais e projetos freelance' },
             { name: 'write_note', description: 'Salvar lista qualificada de leads B2B ou vagas filtradas. Params: { title: string, content: string }' },
             { name: 'create_task', description: 'Acionar Builder para criar demo de site ou Closer para escrever proposta. Params: { title: string, assignee: string }' },

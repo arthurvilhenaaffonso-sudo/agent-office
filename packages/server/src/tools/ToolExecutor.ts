@@ -301,11 +301,13 @@ export class ToolExecutor {
     private async searchLocalLeads(params: {
         niche?: string;
         city?: string;
+        country?: string;
         limit?: number;
         onlyWithoutWebsite?: boolean;
     }): Promise<ToolResult> {
-        const niche = String(params.niche || 'dentista').trim();
+        const niche = String(params.niche || 'dentist').trim();
         const city = String(params.city || 'Curitiba').trim();
+        const country = String(params.country || 'Brazil').trim();
         const limit = Math.min(50, Math.max(5, Number(params.limit || 20)));
         const onlyWithoutWebsite = params.onlyWithoutWebsite !== false;
 
@@ -324,9 +326,9 @@ export class ToolExecutor {
 
             const googleKey = process.env.GOOGLE_PLACES_API_KEY;
             if (googleKey) {
-                leads = await this.fetchLeadsGooglePlaces(niche, city, googleKey, onlyWithoutWebsite);
+                leads = await this.fetchLeadsGooglePlaces(niche, `${city}, ${country}`, googleKey, onlyWithoutWebsite);
             } else {
-                leads = await this.fetchLeadsOpenStreetMap(niche, city, onlyWithoutWebsite);
+                leads = await this.fetchLeadsOpenStreetMap(niche, city, country, onlyWithoutWebsite);
             }
 
             // Sort by highest buyer probability score first
@@ -336,20 +338,20 @@ export class ToolExecutor {
             if (topLeads.length === 0) {
                 return {
                     success: true,
-                    output: `Nenhum lead encontrado para "${niche}" em "${city}" com os filtros atuais. Tente outra cidade maior (ex.: São Paulo, Curitiba, Campinas, Belo Horizonte) ou outro nicho (dentista, estetica, clinica, advogado, veterinario, oficina).`,
+                    output: `Nenhum lead encontrado para "${niche}" em "${city}, ${country}" com os filtros atuais. Tente outra cidade (ex.: Orlando/Miami/Austin nos EUA, Lisboa/Porto em Portugal, ou Curitiba/Campinas no Brasil).`,
                 };
             }
 
             // Save Markdown + CSV reports to outputs/
             await fs.mkdir(this.outputsDir, { recursive: true });
-            const baseSlug = `leads_${this.sanitizeSlug(niche)}_${this.sanitizeSlug(city)}`;
+            const baseSlug = `leads_${this.sanitizeSlug(niche)}_${this.sanitizeSlug(city)}_${this.sanitizeSlug(country)}`;
             const mdFile = `${baseSlug}.md`;
             const csvFile = `${baseSlug}.csv`;
 
             const mdLines = [
-                `# Leads Qualificados — ${niche} em ${city} (Sem Site)`,
+                `# Leads Qualificados — ${niche} em ${city}, ${country} (Sem Site)`,
                 ``,
-                `> Fonte: ${googleKey ? 'Google Places API' : 'OpenStreetMap (Grátis — Brasil inteiro)'} | Total filtrado: **${topLeads.length}** de ${leads.length} negócios`,
+                `> Fonte: ${googleKey ? 'Google Places API' : 'OpenStreetMap (Grátis — Global)'} | Total filtrado: **${topLeads.length}** de ${leads.length} negócios`,
                 ``,
                 `| Score | Negócio | Telefone / WhatsApp | Endereço | Sinal / Motivo |`,
                 `| :---: | :--- | :--- | :--- | :--- |`,
@@ -382,40 +384,58 @@ export class ToolExecutor {
 
             return {
                 success: true,
-                output: `Encontrados ${topLeads.length} leads qualificados de "${niche}" em ${city}!\nSalvo em outputs/${mdFile} e outputs/${csvFile}\n\nTop Leads:\n${preview}`,
+                output: `Encontrados ${topLeads.length} leads qualificados de "${niche}" em ${city}, ${country}!\nSalvo em outputs/${mdFile} e outputs/${csvFile}\n\nTop Leads:\n${preview}`,
             };
         } catch (e: any) {
             return { success: false, output: '', error: `Lead search failed: ${e.message}` };
         }
     }
 
-    private formatBrazilWhatsApp(rawPhone: string): string {
+    private formatWhatsAppLink(rawPhone: string, country: string): string {
         const digits = rawPhone.replace(/\D/g, '');
-        if (digits.length < 10) return '';
-        const withCountry = digits.startsWith('55') ? digits : `55${digits}`;
-        return `https://wa.me/${withCountry}`;
+        if (digits.length < 9) return '';
+        const c = country.toLowerCase();
+        if (/brazil|brasil|br/.test(c)) {
+            const withCountry = digits.startsWith('55') ? digits : `55${digits}`;
+            return `https://wa.me/${withCountry}`;
+        }
+        if (/usa|united states|us|canada/.test(c)) {
+            const withCountry = digits.startsWith('1') ? digits : `1${digits}`;
+            return `https://wa.me/${withCountry}`;
+        }
+        if (/portugal|pt/.test(c)) {
+            const withCountry = digits.startsWith('351') ? digits : `351${digits}`;
+            return `https://wa.me/${withCountry}`;
+        }
+        return `https://wa.me/${digits}`;
     }
 
     private mapNicheToOsmFilter(niche: string): string {
         const n = niche.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         if (/dent|odonto/.test(n)) return '["amenity"="dentist"]';
-        if (/clinica|medic|saude/.test(n)) return '["amenity"~"clinic|doctors"]';
-        if (/estetic|salao|barbear|belez|cabel/.test(n)) return '["shop"~"beauty|hairdresser"]';
-        if (/advog|jurid/.test(n)) return '["office"="lawyer"]';
+        if (/clinica|clinic|medic|doctor|saude|chiro/.test(n)) return '["amenity"~"clinic|doctors"]';
+        if (/estetic|salao|salon|barbear|barber|belez|beauty|spa|cabel/.test(n)) return '["shop"~"beauty|hairdresser"]';
+        if (/advog|lawyer|attorney|jurid/.test(n)) return '["office"="lawyer"]';
         if (/vet|pet/.test(n)) return '["amenity"="veterinary"]';
-        if (/oficin|mecan|auto|carro/.test(n)) return '["shop"="car_repair"]';
-        if (/academ|pilates|fitness/.test(n)) return '["leisure"="fitness_centre"]';
-        if (/contab|contad/.test(n)) return '["office"="accountant"]';
-        if (/arquit|engenhar/.test(n)) return '["office"~"architect|engineer"]';
-        if (/imob/.test(n)) return '["office"="estate_agent"]';
-        if (/fisio/.test(n)) return '["healthcare"="physiotherapist"]';
-        if (/restaur|pizz|lanch|padar/.test(n)) return '["amenity"~"restaurant|cafe"]';
+        if (/oficin|mecan|auto|carro|car_repair|mechanic/.test(n)) return '["shop"="car_repair"]';
+        if (/plumb|encanad/.test(n)) return '["craft"="plumber"]';
+        if (/roof|telhad/.test(n)) return '["craft"="roofer"]';
+        if (/hvac|ar condic|air/.test(n)) return '["craft"="hvac"]';
+        if (/electr|eletric/.test(n)) return '["craft"="electrician"]';
+        if (/landscap|jardin|paint|pintor|contract|reforma|build/.test(n)) return '["craft"~"gardener|painter|builder|carpenter"]';
+        if (/clean|limpez/.test(n)) return '["craft"="cleaning"]';
+        if (/academ|pilates|fitness|gym/.test(n)) return '["leisure"="fitness_centre"]';
+        if (/contab|contad|account/.test(n)) return '["office"="accountant"]';
+        if (/arquit|archit|engenhar|engineer/.test(n)) return '["office"~"architect|engineer"]';
+        if (/imob|real estate|estate/.test(n)) return '["office"="estate_agent"]';
+        if (/fisio|physio/.test(n)) return '["healthcare"="physiotherapist"]';
+        if (/restaur|pizz|lanch|padar|cafe/.test(n)) return '["amenity"~"restaurant|cafe"]';
         return '["amenity"="dentist"]';
     }
 
-    private async fetchLeadsOpenStreetMap(niche: string, city: string, onlyWithoutWebsite: boolean) {
+    private async fetchLeadsOpenStreetMap(niche: string, city: string, country: string, onlyWithoutWebsite: boolean) {
         const osmFilter = this.mapNicheToOsmFilter(niche);
-        const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(city + ', Brazil')}&format=json&limit=1`;
+        const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(`${city}, ${country}`)}&format=json&limit=1`;
         const nomRes = await fetch(nomUrl, {
             headers: { 'User-Agent': 'AgentOffice-LeadFinder/1.0' },
         });
@@ -424,7 +444,7 @@ export class ToolExecutor {
         }
         const nomData = await nomRes.json();
         if (!Array.isArray(nomData) || nomData.length === 0 || !nomData[0].boundingbox) {
-            throw new Error(`Cidade "${city}" não encontrada no mapa do Brasil.`);
+            throw new Error(`Cidade "${city}, ${country}" não encontrada no mapa.`);
         }
 
         const [south, north, west, east] = nomData[0].boundingbox;
@@ -509,7 +529,7 @@ out tags center;
             results.push({
                 name,
                 phone,
-                whatsappLink: this.formatBrazilWhatsApp(phone),
+                whatsappLink: this.formatWhatsAppLink(phone, country),
                 address,
                 website,
                 social,
@@ -520,7 +540,7 @@ out tags center;
         return results;
     }
 
-    private async fetchLeadsGooglePlaces(niche: string, city: string, apiKey: string, onlyWithoutWebsite: boolean) {
+    private async fetchLeadsGooglePlaces(niche: string, location: string, apiKey: string, onlyWithoutWebsite: boolean) {
         const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
             method: 'POST',
             headers: {
@@ -529,8 +549,7 @@ out tags center;
                 'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount',
             },
             body: JSON.stringify({
-                textQuery: `${niche} em ${city}, Brasil`,
-                languageCode: 'pt-BR',
+                textQuery: `${niche} in ${location}`,
                 maxResultCount: 20,
             }),
         });
@@ -567,7 +586,7 @@ out tags center;
             results.push({
                 name: p.displayName?.text || 'Sem nome',
                 phone,
-                whatsappLink: this.formatBrazilWhatsApp(phone),
+                whatsappLink: this.formatWhatsAppLink(phone, location),
                 address: p.formattedAddress || '',
                 website,
                 social: '',
