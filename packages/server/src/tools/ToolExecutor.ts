@@ -318,6 +318,7 @@ export class ToolExecutor {
                 whatsappLink: string;
                 address: string;
                 website: string;
+                email?: string;
                 social: string;
                 rating?: string;
                 score: number;
@@ -353,11 +354,16 @@ export class ToolExecutor {
                 ``,
                 `> Fonte: ${googleKey ? 'Google Places API' : 'OpenStreetMap (Grátis — Global)'} | Total filtrado: **${topLeads.length}** de ${leads.length} negócios`,
                 ``,
-                `| Score | Negócio | Telefone / WhatsApp | Endereço | Sinal / Motivo |`,
-                `| :---: | :--- | :--- | :--- | :--- |`,
+                `| Score | Negócio | Telefone / WhatsApp | E-mail / Social / Busca Rápida | Endereço | Sinal / Motivo |`,
+                `| :---: | :--- | :--- | :--- | :--- | :--- |`,
                 ...topLeads.map(l => {
                     const contact = l.whatsappLink ? `[${l.phone}](${l.whatsappLink})` : (l.phone || '—');
-                    return `| **${l.score}/100** | ${l.name} | ${contact} | ${l.address || city} | ${l.reason} |`;
+                    const extras: string[] = [];
+                    if (l.email) extras.push(`[${l.email}](mailto:${l.email})`);
+                    if (l.social) extras.push(`[Social](${l.social.startsWith('http') ? l.social : 'https://instagram.com/' + l.social.replace(/^@/, '')})`);
+                    const q = encodeURIComponent(`${l.name} ${city} ${country} instagram OR facebook OR email`);
+                    extras.push(`[🔍 Achar IG/Email](https://www.google.com/search?q=${q})`);
+                    return `| **${l.score}/100** | ${l.name} | ${contact} | ${extras.join(' · ')} | ${l.address || city} | ${l.reason} |`;
                 }),
                 ``,
             ];
@@ -365,21 +371,26 @@ export class ToolExecutor {
 
             const csvEscape = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
             const csvLines = [
-                'score,nome,telefone,whatsapp_link,endereco,social,motivo',
-                ...topLeads.map(l => [
-                    l.score,
-                    csvEscape(l.name),
-                    csvEscape(l.phone),
-                    csvEscape(l.whatsappLink),
-                    csvEscape(l.address),
-                    csvEscape(l.social),
-                    csvEscape(l.reason),
-                ].join(',')),
+                'score,nome,telefone,whatsapp_link,email,social,busca_rapida_ig_email,endereco,motivo',
+                ...topLeads.map(l => {
+                    const q = encodeURIComponent(`${l.name} ${city} ${country} instagram OR facebook OR email`);
+                    return [
+                        l.score,
+                        csvEscape(l.name),
+                        csvEscape(l.phone),
+                        csvEscape(l.whatsappLink),
+                        csvEscape(l.email || ''),
+                        csvEscape(l.social),
+                        csvEscape(`https://www.google.com/search?q=${q}`),
+                        csvEscape(l.address),
+                        csvEscape(l.reason),
+                    ].join(',');
+                }),
             ];
             await fs.writeFile(path.join(this.outputsDir, csvFile), csvLines.join('\n'), 'utf-8');
 
             const preview = topLeads.slice(0, 8)
-                .map((l, i) => `${i + 1}. [${l.score}/100] ${l.name} | Tel: ${l.phone || 'sem tel'} | ${l.address || city} (${l.reason})`)
+                .map((l, i) => `${i + 1}. [${l.score}/100] ${l.name} | Tel: ${l.phone || 'sem tel'}${l.email ? ' | Email: ' + l.email : ''}${l.social ? ' | Social: ' + l.social : ''} | ${l.address || city} (${l.reason})`)
                 .join('\n');
 
             return {
@@ -499,6 +510,7 @@ out tags center;
             whatsappLink: string;
             address: string;
             website: string;
+            email?: string;
             social: string;
             score: number;
             reason: string;
@@ -515,6 +527,7 @@ out tags center;
             if (onlyWithoutWebsite && website) continue;
 
             const phone = tags['contact:whatsapp'] || tags.phone || tags['contact:phone'] || '';
+            const email = tags.email || tags['contact:email'] || '';
             const social = tags['contact:instagram'] || tags['contact:facebook'] || tags.instagram || tags.facebook || '';
             const addrParts = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb']].filter(Boolean);
             const address = addrParts.join(', ');
@@ -523,8 +536,9 @@ out tags center;
             const reasons: string[] = [];
             if (!website) { score += 40; reasons.push('Sem site'); }
             if (phone) { score += 30; reasons.push('Tem tel/WhatsApp'); }
-            if (address) { score += 15; reasons.push('Endereço completo'); }
-            if (social) { score += 15; reasons.push('Só rede social'); }
+            if (email) { score += 10; reasons.push('Tem e-mail'); }
+            if (address) { score += 10; reasons.push('Endereço completo'); }
+            if (social) { score += 10; reasons.push('Só rede social'); }
 
             results.push({
                 name,
@@ -532,8 +546,9 @@ out tags center;
                 whatsappLink: this.formatWhatsAppLink(phone, country),
                 address,
                 website,
+                email,
                 social,
-                score,
+                score: Math.min(100, score),
                 reason: reasons.join(' + '),
             });
         }
